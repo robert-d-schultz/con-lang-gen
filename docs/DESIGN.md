@@ -18,7 +18,7 @@ con-lang-gen turns one seed into a fictional language family and a typeset PDF d
 
 - Rich worldbuilding. The world exists only to motivate splits, contact, and rates of change.
 - Perfect typological coverage. Rare phenomena can come later.
-- An interactive app. The output is a PDF plus the data behind it.
+- An editor. A read-only viewer for exploring the generated data is in scope; changing languages by hand is not.
 
 ## The pamphlet
 
@@ -67,11 +67,11 @@ It is built with LuaLaTeX, because it needs `fontspec`, Unicode IPA and generate
 
 ## System overview
 
-One seed drives a pure simulation, the engine, that writes everything it decides into a single JSON family record. A separate publisher turns that record into the PDF. Nothing in the publisher makes a linguistic decision.
+One seed drives a pure simulation, the engine, that writes everything it decides into a single JSON family record. A separate publisher turns that record into the PDF, and a read-only viewer lets you explore it. Nothing in the publisher makes a linguistic decision.
 
 ```mermaid
 flowchart LR
-  subgraph Engine["Engine (Rattle, or Haskell)"]
+  subgraph Engine["Engine (Rust)"]
     W["World seed<br/>regions, peoples, dated events"] --> P["Proto-language<br/>phonology, grammar, lexicon, syntax"]
     P --> D["Diachronic engine<br/>sound laws, grammar, lexical change;<br/>one run per edge"]
     D --> A["Analysis<br/>cognate sets, correspondences,<br/>reconstruction check"]
@@ -86,6 +86,7 @@ flowchart LR
   end
   R --> T
   R --> F
+  R --> V["Viewer (read-only)<br/>static web page"]
 ```
 
 The diachronic engine runs once per edge of the family tree, epoch by epoch, so a three-generation family runs it once for every parent–daughter pair. The dashed path is optional.
@@ -99,7 +100,7 @@ The world is a small event timeline over a region graph. Its only job is to tell
 - **Regions.** 6–20 nodes, each with a terrain (coast, steppe, forest, mountain, river valley, island) and adjacency edges marked as easy or hard to cross.
 - **Peoples.** One people speaks each language node. Each has a home region, a size class (band, tribe, chiefdom, state) and a subsistence mode (forager, herder, farmer, trader).
 - **Events.** A dated list: migration, split, contact, conquest or prestige shift, isolation, literacy adopted.
-- **Eras.** Absolute dates in years before the present, used to space the family tree and to set how many change steps each branch gets.
+- **Eras.** Absolute dates in years before the present, used to space the family tree and to set how many change steps each branch gets. The default is 3–4 generations, loosely Bronze Age, Iron Age, medieval and modern, ending in about 5 living languages. Some branches die out along the way, and the pamphlet describes them as extinct languages known from old texts.
 
 **How events drive the language simulation**
 
@@ -182,7 +183,7 @@ The diachronic engine is the heart of the program. It turns a parent language in
 
 Every event is a record: its type, the rule, epoch and date, the trigger (internal or a world event), every affected lexeme with its before and after forms, and any interactions with other laws. The history chapters, correspondence tables and etymologies are written from these records, never by re-deriving them.
 
-**Invariants (verification targets)**
+**Invariants (tested as properties)**
 
 - Sound-law application is total and deterministic over every well-formed word.
 - The inventory after an epoch is exactly the set of segments that occur in the forms.
@@ -194,7 +195,7 @@ Each literate language gets a generated script, built into a real OpenType font,
 
 **Script design**
 
-- Script type is chosen to fit the phonology and morphology. Examples: an abjad for a templatic (root-and-pattern) language, a syllabary for a language with few syllable types, an abugida, an alphabet, or a logographic system for an isolating language with few affixes.
+- Script type is chosen to fit the phonology and morphology. Examples: an abjad for a templatic (root-and-pattern) language, a syllabary for a language with few syllable types, an abugida, an alphabet, or a logographic system for an isolating language with few affixes. Mixed systems are allowed too, as in Japanese: logograms for roots and a syllabary for inflections and loanwords.
 - Glyphs come from a stroke grammar. A script has a "hand": a small set of stroke primitives (lines, arcs, hooks, dots), a stroke weight and a typical structure. Glyphs combine primitives under that hand's rules, so the set looks like one script. This continues the radical-based idea in `src/Gen/Grapheme.hs`, which composes characters from a few shared radicals.
 - Distinctiveness checks reject glyphs too similar to an existing one, using a raster distance.
 - Spelling rules map phonemes to graphemes, including digraphs, diacritics for features like length or tone, and abugida vowel marks.
@@ -229,14 +230,18 @@ The publisher turns the family record into LaTeX in two layers. Deterministic te
 
 **The optional LLM polish pass**
 
-- Off by default. When on, the Claude API rewrites prose paragraph by paragraph for flow and variety. Tables, glosses, trees and forms are never sent for rewriting.
+- Off by default. When on, an LLM rewrites prose paragraph by paragraph for flow and variety. The pass is model-agnostic: a small adapter per provider, with the provider, model and API key set in the user's config. Tables, glosses, trees and forms are never sent for rewriting.
 - **Facts are frozen.** Every form, number, gloss and reference in a paragraph is tagged before rewriting. After rewriting, the publisher checks that each tag survived unchanged, and falls back to the template paragraph if not.
-- Results are cached by a hash of the input paragraph, so rebuilding is cheap and repeatable once polished.
+- Results are cached by a hash of the input paragraph, so rebuilding is cheap and repeatable once polished. The budget is a spending cap in the config: the publisher estimates the cost before starting, shows it, and stops polishing when the cap is reached, keeping template prose for the rest.
 - The colophon states that the prose was machine-polished, and which model did it.
 
-**Reconstruction voice**
+**Point of view**
 
-The pamphlet is written as if the author worked backwards, from the modern languages to the proto-language, even though the program works forwards. Proto forms carry asterisks, and the comparative appendix presents correspondences as evidence for them. An optional check runs a simple comparative reconstruction over the daughters and reports where the "author" would have got the proto-language wrong. Those mismatches can become footnotes about uncertain reconstructions.
+The first version presents the family objectively: the proto-language as generated, then its descendants in historical order, with no reconstruction.
+
+A later option writes the pamphlet as if the author worked backwards, from the modern languages to the proto-language, even though the program works forwards. In that version proto forms carry asterisks, and the comparative appendix presents correspondences as evidence for them. A simple comparative reconstruction over the daughters shows where the "author" would have got the proto-language wrong, and those mismatches become footnotes about uncertain reconstructions.
+
+**Lost information.** Both versions deliberately throw information away, because real scholars never see everything. Proto-language words with no surviving descendant, grammar that left no trace, and extinct branches known only from fragments are marked unrecoverable by a loss filter in the analysis step. The pamphlet presents only what survives, with honest gaps such as "the original meaning is unknown". The viewer still shows everything.
 
 **Build**
 
@@ -269,10 +274,13 @@ The program splits into an **engine**, which simulates the family and writes one
 
 **Configuration.** Weights, catalogues (sound changes, grammaticalization paths, semantic shifts) and concept lists live in TOML or plain data files under `data/`, so tuning needs no recompiling.
 
+**Viewer.** A read-only app for exploring a family record: browse the tree, open any language's inventory, paradigms and lexicon, follow one word through every sound law, and compare cognates side by side. It shows everything the engine knows, including facts the pamphlet deliberately leaves out. That makes it the main tool for judging what was generated and deciding what to build next. It grows milestone by milestone, starting at M1.
+
 **Repository layout**
 
-- `engine/`: the simulation.
+- `engine/`: the simulation, a Rust workspace.
 - `publisher/`: Python templates, font builder, LLM pass, build script.
+- `viewer/`: the read-only web viewer.
 - `data/`: catalogues, concept lists, grammatical categories (moved from `raw/`).
 - `schema/`: the family-record JSON Schema.
 - `docs/`: this document.
@@ -280,14 +288,11 @@ The program splits into an **engine**, which simulates the family and writes one
 
 **Implementation languages**
 
-- **Publisher: Python.** It has the best ecosystem for this layer: Jinja2, fontTools, the Anthropic SDK, and easy process control for LuaLaTeX.
-- **Engine: Rattle, as an experiment.** [Rattle](https://github.com/anthropics/rattle) is Anthropic's research language: Rust-like, dependently typed, with `requires`/`ensures` contracts proven down to the executable. The engine is a good fit: pure, deterministic, with invariants worth proving (see the diachronic engine's verification targets).
-- **The costs of Rattle.**
-  - It runs only on x86-64 Linux, so it needs WSL2 on this Windows machine.
-  - It needs 16 GiB RAM (fine with 64 GB here) and about 10 GB of disk. Free space is tight: about 3 GB on C: and 7.9 GB on D:.
-  - Building from source takes 4–6 hours on 12 cores; on this 4-core i5-6600K, likely much longer.
-  - It is a research preview that isn't maintained. It has no package manager and can't start processes, so it couldn't run LaTeX or the font tools in any case.
-- **Fallback: Haskell.** If the Rattle spike (milestone M0) fails its criteria, the engine is written in Haskell, reusing the current code's types and generators. Because the record is the contract, switching later is still possible.
+- **Engine: Rust.** Algebraic data types and pattern matching suit feature bundles and rewrite rules, and it runs fast enough to simulate many seeds. `serde` handles the record, `rand_chacha` gives seedable random streams that are the same on every platform, and `proptest` and `insta` cover property and snapshot tests.
+- **Publisher: Python.** It has the best ecosystem for this layer: Jinja2, fontTools, LLM provider SDKs, and easy process control for LuaLaTeX. Whether to move it to Rust as well is an open question.
+- **Viewer: a static web page** that loads the record JSON. No server, no engine code.
+
+[Rattle](https://github.com/anthropics/rattle) was considered for the engine and set aside: it runs only on Linux, takes hours to bootstrap, and is an unmaintained research preview.
 
 ## Testing and validation
 
@@ -306,7 +311,7 @@ Three kinds of tests guard the project: golden seeds catch any unintended change
   - Cognate retention per millennium in the expected range.
   - Correspondence tables that recover the sound laws: a simple comparative reconstruction should get most proto-segments right.
 - **Build check.** The golden pamphlets compile with LuaLaTeX in CI, with no undefined references and no missing glyphs.
-- **Rattle proofs.** If the engine is written in Rattle, the invariants above become contracts and are proven rather than only tested.
+- **Tooling.** Property tests use proptest, golden snapshots use insta, and the distribution tests are plain Rust tests run with cargo test.
 
 ## Relationship to current code
 
@@ -327,16 +332,15 @@ The current Haskell program (about 6,400 lines) already generates a family tree 
 | `src/MinProg.hs`, `src/Gen/Meaning.hs`, `src/Morph/VowelShift.hs` | Drop or fold in | Dead code outside the build; the vowel-shift and colour/number-system ideas move into the new engine |
 | `src/Data/Language.hs` | Replace | The 23-field positional records become named, nested records |
 
-The current program stays on master until the new engine's milestone M2 produces a better pamphlet.
+"Port" means rewriting the module in Rust with the same design. The current program stays on master until the new engine's milestone M2 produces a better pamphlet.
 
 ## Roadmap
 
-The work runs in eight milestones, and every one ends with a buildable pamphlet, so the project is useful at each step. M0 settles the engine language before any engine code is written.
+The work runs in eight milestones, and every one ends with a buildable pamphlet, so the project is useful at each step. M0 lays the Rust foundations, and the viewer grows alongside from M1.
 
 ```mermaid
 flowchart LR
-  M0["M0 Rattle spike<br/>WSL2 and toolchain,<br/>toy sound-law applier<br/>with one proof"] --> G{"go/no-go:<br/>Rattle or Haskell"}
-  G --> M1["M1 Proto-language<br/>engine core, record,<br/>skeleton pamphlet"]
+  M0["M0 Foundations<br/>Rust workspace,<br/>record schema,<br/>tested RNG helpers"] --> M1["M1 Proto-language<br/>engine core, record,<br/>skeleton pamphlet,<br/>first viewer"]
   M1 --> M2["M2 Sound change<br/>laws, change log,<br/>one daughter, history chapter"]
   M2 --> M3["M3 Family tree<br/>multi-generation, cognate sets,<br/>correspondences"]
   M3 --> M4["M4 Syntax<br/>trees, glossed examples,<br/>complex sentences"]
@@ -347,11 +351,28 @@ flowchart LR
 
 M1–M3 build the core claim of the project: a proto-language, mechanical change, and a family whose history can be read back out of its data. M4–M7 add depth and polish, and can be reordered.
 
-## Open questions
+## Decisions and open questions
 
-- [ ] **Rattle go/no-go.** Proposed criteria for M0: the toolchain builds on this machine within a weekend, and a toy sound-law applier compiles with one proven invariant. Is that the right bar, and is about 10 GB on D: acceptable?
-- [ ] **Reconstruction depth.** Should the "author" only present the true proto-language, or run a real comparative reconstruction and discuss where it differs from the truth?
-- [ ] **Concept list source.** A curated list of about 1,000 concepts (simpler), or WordNet, with hypernyms filling gaps (as the README proposes)?
-- [ ] **Pamphlet size.** How many descendants and generations by default? A target of about 6–10 modern languages keeps the PDF under 120 pages.
-- [ ] **Licensing of output.** What licence do generated pamphlets and fonts carry? The SIL Open Font License is one choice for the fonts.
-- [ ] **The LLM pass.** Which model, and what budget per pamphlet?
+- [x] **Engine language.** Rattle, Haskell or something else?
+
+  **Decided:** Rust for the engine. Rattle is set aside, so there is no M0 spike.
+- [x] **Reconstruction depth.** Should the "author" only present the true proto-language, or run a real comparative reconstruction and discuss where it differs from the truth?
+
+  **Decided:** the objective view comes first: the proto-language as generated, then the descendants in historical order, with no reconstruction. A reconstruction view may come later.
+- [x] **Concept list source.** A curated list of about 1,000 concepts (simpler), or WordNet, with hypernyms filling gaps (as the README proposes)?
+
+  **Decided:** a curated list of about 1,000 concepts for now, behind a pluggable concept source so WordNet can be added later.
+- [x] **Pamphlet size.** How many descendants and generations by default?
+
+  **Decided:** 3–4 generations, loosely Bronze Age, Iron Age, medieval and modern, ending in about 5 living languages, with some branches dying out along the way.
+- [x] **Licensing of output.** What licence do generated pamphlets and fonts carry?
+
+  **Decided:** generated pamphlets and fonts are released under CC0, a public-domain dedication. Purely generated output is probably not copyrightable anyway; CC0 removes any doubt.
+- [x] **The LLM pass.** Which model, and what budget per pamphlet?
+
+  **Decided:** model-agnostic. The user's config holds the provider, model, API key and a spending cap.
+
+**Still open**
+
+- [ ] **Publisher language.** With the engine in Rust, should the publisher stay in Python (Jinja2, fontTools) or move to Rust too (minijinja, the fontations crates), so there is one toolchain?
+- [ ] **Viewer form.** A static web page that loads the record JSON, or a desktop app?
