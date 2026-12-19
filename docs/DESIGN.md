@@ -77,11 +77,11 @@ flowchart LR
     D --> A["Analysis<br/>cognate sets, correspondences,<br/>reconstruction check"]
   end
   A --> R[("Family record (JSON)<br/>versioned schema, the only contract")]
-  subgraph Publisher["Publisher (Python)"]
+  subgraph Publisher["Publisher (Rust)"]
     T["Templates<br/>prose, tables, glosses, trees"] -.-> L["LLM polish (optional)<br/>facts must survive"]
     L -.-> X["LuaLaTeX build<br/>fontspec, forest, expex, Biber"]
     T --> X
-    F["Font builder<br/>fontTools: one OTF per script"] --> X
+    F["Font builder<br/>fontations: one OTF per script"] --> X
     X --> PDF["PDF pamphlet<br/>plus the record and build log"]
   end
   R --> T
@@ -202,7 +202,7 @@ Each literate language gets a generated script, built into a real OpenType font,
 
 **Font build**
 
-- Glyph outlines are produced as vector paths and assembled into an OTF font with fontTools (Python).
+- Glyph outlines are produced as vector paths and assembled into an OTF font with the Rust fontations crates: write-fonts for the font tables, fea-rs to compile the OpenType features.
 - Codepoints come from the Unicode Private Use Area, one block per script.
 - OpenType features: GSUB for ligatures and contextual forms, GPOS mark positioning for diacritics and abugida vowel signs. Kerning is optional.
 - Each font is licensed the same way as the pamphlet and embedded in the PDF.
@@ -223,7 +223,7 @@ The publisher turns the family record into LaTeX in two layers. Deterministic te
 
 **Templates**
 
-- The document skeleton and every table, gloss and tree are Jinja2 templates. LaTeX-safe delimiters (`((* *))` and `((( )))`) avoid clashes with braces.
+- The document skeleton and every table, gloss and tree are Jinja-syntax templates, rendered with minijinja. LaTeX-safe delimiters (`((* *))` and `((( )))`) avoid clashes with braces.
 - Prose comes from sentence templates with variants, chosen by the seed so the pamphlet doesn't repeat itself. For example: "Proto-Varn \*p became *f* between vowels in all Eastern languages" or "Intervocalic \*p is uniformly reflected as *f* in the Eastern branch".
 - Templates use academic conventions: hedging ("probably", "the evidence suggests") where the data is ambiguous, cross-references to sections and examples, and footnotes citing the fictional literature.
 - A fictional scholarly apparatus (prior researchers, competing hypotheses about a subgroup, a bibliography) is generated from the change log. For example, an unusual sound law can be presented as "first identified by" a fictional author.
@@ -249,7 +249,7 @@ The publisher writes `.tex` files, fonts and figures into one build folder, runs
 
 ## Data model and architecture
 
-The program splits into an **engine**, which simulates the family and writes one JSON family record, and a **publisher**, which reads that record and builds the PDF. The record is the only contract between them, so each side can be rewritten, or written in a different language, without touching the other.
+The program splits into an **engine**, which simulates the family and writes one JSON family record, and a **publisher**, which reads that record and builds the PDF. The record is the only contract between them, so each side can be rewritten, or written in a different language, without touching the other. For now both are Rust crates in one Cargo workspace.
 
 **Core types (engine)**
 
@@ -278,8 +278,8 @@ The program splits into an **engine**, which simulates the family and writes one
 
 **Repository layout**
 
-- `engine/`: the simulation, a Rust workspace.
-- `publisher/`: Python templates, font builder, LLM pass, build script.
+- `engine/`: the simulation crate.
+- `publisher/`: the publisher crate: templates, font builder, LLM pass, build driver.
 - `viewer/`: the read-only web viewer.
 - `data/`: catalogues, concept lists, grammatical categories (moved from `raw/`).
 - `schema/`: the family-record JSON Schema.
@@ -289,7 +289,7 @@ The program splits into an **engine**, which simulates the family and writes one
 **Implementation languages**
 
 - **Engine: Rust.** Algebraic data types and pattern matching suit feature bundles and rewrite rules, and it runs fast enough to simulate many seeds. `serde` handles the record, `rand_chacha` gives seedable random streams that are the same on every platform, and `proptest` and `insta` cover property and snapshot tests.
-- **Publisher: Python.** It has the best ecosystem for this layer: Jinja2, fontTools, LLM provider SDKs, and easy process control for LuaLaTeX. Whether to move it to Rust as well is an open question.
+- **Publisher: Rust too,** so the project has one toolchain. minijinja renders the templates, the fontations crates build the fonts, an HTTP client talks to each LLM provider, and std::process runs LuaLaTeX and Biber. Python's fontTools is more mature than the Rust font crates; if they fall short, a small fontTools script is the fallback for that one step.
 - **Viewer: a static web page** that loads the record JSON. No server, no engine code.
 
 [Rattle](https://github.com/anthropics/rattle) was considered for the engine and set aside: it runs only on Linux, takes hours to bootstrap, and is an unmaintained research preview.
@@ -372,7 +372,11 @@ M1–M3 build the core claim of the project: a proto-language, mechanical change
 
   **Decided:** model-agnostic. The user's config holds the provider, model, API key and a spending cap.
 
-**Still open**
+**Second round**
 
-- [ ] **Publisher language.** With the engine in Rust, should the publisher stay in Python (Jinja2, fontTools) or move to Rust too (minijinja, the fontations crates), so there is one toolchain?
-- [ ] **Viewer form.** A static web page that loads the record JSON, or a desktop app?
+- [x] **Publisher language.** With the engine in Rust, should the publisher stay in Python (Jinja2, fontTools) or move to Rust too (minijinja, the fontations crates), so there is one toolchain?
+
+  **Decided:** Rust for the publisher too, so engine and publisher share one Cargo workspace.
+- [x] **Viewer form.** A static web page that loads the record JSON, or a desktop app?
+
+  **Decided:** a static web page that loads the record JSON.
