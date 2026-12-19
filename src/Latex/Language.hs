@@ -8,7 +8,8 @@ import Text.LaTeX.Packages.Trees.Qtree
 import Text.LaTeX.Packages.Graphicx
 import Text.LaTeX.Packages.Lscape
 import Text.LaTeX.Packages.Hyperref
-import Data.RVar
+import Data.RVar (RVar, runRVar)
+import System.Random.Stateful (globalStdGen)
 
 import Gen.Phonotactics
 import Gen.ParseTree
@@ -26,7 +27,7 @@ import Latex.Sentence
 -- Each language gets a chapter
 
 writeLatex :: LanguageBranch -> IO ()
-writeLatex langFam = join (renderFile (unpack ("out/" ++ getName (getLanguage langFam) ++ " language family/latex_output.tex")) <$> sampleRVar (makeLatex langFam))
+writeLatex langFam = join (renderFile (unpack ("out/" ++ getName (getLanguage langFam) ++ " language family/latex_output.tex")) <$> runRVar (makeLatex langFam) globalStdGen)
 
 
 makeLatex :: LanguageBranch -> RVar LaTeX

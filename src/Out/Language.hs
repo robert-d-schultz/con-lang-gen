@@ -6,7 +6,8 @@ module Out.Language
 import ClassyPrelude hiding (writeFile)
 import Data.Text.IO (writeFile)
 
-import Data.RVar
+import Data.RVar (runRVar)
+import System.Random.Stateful (globalStdGen)
 import System.Directory
 import Control.Monad as M (replicateM)
 
@@ -81,7 +82,7 @@ writeLanguage dir lang = do
   -- let ndict = makeNativeDict alph
 
   -- Parse trees
-  ptExamples <- sampleRVar $ M.replicateM 5 (makeParseTree lang)
+  ptExamples <- runRVar (M.replicateM 5 (makeParseTree lang)) globalStdGen
 
   -- Write to file a bunch of stuff
   writeFile (unpack dir ++ "/phonology.html") $ "Phonology"

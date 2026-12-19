@@ -22,7 +22,7 @@ import ClassyPrelude
 
 import Data.RVar
 import Data.Random hiding (sample, gamma)
-import Data.Random.Extras
+import RandomExtras
 import Data.Random.Distribution.Triangular
 import Data.Random.Distribution.Categorical
 import Data.Text (replace)

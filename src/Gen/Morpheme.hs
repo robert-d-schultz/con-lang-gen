@@ -14,7 +14,7 @@ module Gen.Morpheme
 import ClassyPrelude hiding (Word, (\\))
 
 import Data.RVar
-import Data.Random.Extras
+import RandomExtras
 import Data.Random hiding (sample)
 import Data.List ((\\))
 import GHC.Exts (groupWith)

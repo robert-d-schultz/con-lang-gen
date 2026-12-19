@@ -11,7 +11,7 @@ import ClassyPrelude hiding ((\\))
 import Data.List (elemIndex, (\\))
 
 import Data.RVar
-import Data.Random.Extras
+import RandomExtras
 import Data.Random hiding (sample)
 
 import Data.Phoneme

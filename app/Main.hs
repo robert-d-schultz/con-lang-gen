@@ -3,7 +3,8 @@ module Main where
 import ClassyPrelude
 
 import Data.Random
-import System.Random
+import System.Random (setStdGen, mkStdGen)
+import System.Random.Stateful (globalStdGen)
 import System.Directory
 
 import LoadStuff
@@ -32,10 +33,6 @@ main = do
   if exist then putStrLn "Language family already generated" *> main else
     writeLanguageTree seed tree *> writeLatex tree
 
--- Special sampleRVar that allows seeds
+-- Sample an RVar from the (seeded) global StdGen
 newSample :: RVar a -> IO a
-newSample i = do
-  g1 <- getStdGen
-  let out = sampleState i g1
-  setStdGen $ snd out
-  return $ fst out
+newSample i = runRVar i globalStdGen

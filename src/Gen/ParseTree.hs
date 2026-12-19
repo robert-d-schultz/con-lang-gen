@@ -6,7 +6,7 @@ module Gen.ParseTree
 import ClassyPrelude
 
 import Data.RVar
-import Data.Random.Extras
+import RandomExtras
 import GHC.Exts
 
 import Data.Language

@@ -4,7 +4,7 @@ module MinProg
 
 import PClassyPrelude
 import Data.RVar
-import Data.Random.Extras
+import RandomExtras
 import Data.List
 import Data.Maybe
 

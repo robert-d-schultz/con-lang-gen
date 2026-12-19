@@ -8,7 +8,7 @@ module Gen.WritingSystem
 
 import ClassyPrelude
 import Data.RVar
-import Data.Random.Extras
+import RandomExtras
 
 import Data.Phoneme
 import Data.Word

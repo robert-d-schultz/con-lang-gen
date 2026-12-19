@@ -5,7 +5,7 @@ module Gen.Inflection
 import ClassyPrelude hiding (Word, union)
 
 import Data.RVar
-import Data.Random.Extras
+import RandomExtras
 import Data.Random hiding (sample)
 
 import Data.Inflection

@@ -5,7 +5,7 @@ module Gen.Language
 import ClassyPrelude
 
 import Data.Random hiding (sample, shuffle)
-import Data.Random.Extras
+import RandomExtras
 
 import LoadStuff
 

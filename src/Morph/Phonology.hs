@@ -5,7 +5,7 @@ module Morph.Phonology
 import ClassyPrelude hiding ((\\))
 
 import Data.RVar
-import Data.Random.Extras
+import RandomExtras
 import Data.List (nub, (\\))
 
 import Data.Language

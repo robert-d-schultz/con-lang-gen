@@ -4,7 +4,7 @@ module Morph.Language
 
 import ClassyPrelude
 import Data.RVar
-import Data.Random.Extras
+import RandomExtras
 
 import Data.Language
 import Data.Word
